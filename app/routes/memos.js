@@ -10,6 +10,10 @@ function MemosHandler(db) {
 
     this.addMemos = (req, res, next) => {
 
+        if (typeof req.body.memo !== "string" || req.body.memo.length > 2000) {
+            return res.status(400).send("Invalid memo");
+        }
+
         memosDAO.insert(req.body.memo, (err, docs) => {
             if (err) return next(err);
             this.displayMemos(req, res, next);
