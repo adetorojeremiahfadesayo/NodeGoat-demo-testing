@@ -57,8 +57,8 @@ function SessionHandler(db) {
         } = req.body;
         userDAO.validateLogin(userName, password, (err, user) => {
             const errorMessage = "Invalid username and/or password";
-            const invalidUserNameErrorMessage = "Invalid username";
-            const invalidPasswordErrorMessage = "Invalid password";
+            const invalidUserNameErrorMessage = errorMessage;
+            const invalidPasswordErrorMessage = errorMessage;
             if (err) {
                 if (err.noSuchUser) {
                     console.log("Error: attempt to login with invalid user: ", userName);
@@ -113,8 +113,14 @@ function SessionHandler(db) {
             // by wrapping the below code as a function callback for the method req.session.regenerate()
             // i.e:
             // `req.session.regenerate(() => {})`
-            req.session.userId = user._id;
-            return res.redirect(user.isAdmin ? "/benefits" : "/dashboard");
+            return req.session.regenerate((regenerateError) => {
+                if (regenerateError) return next(regenerateError);
+                req.session.userId = user._id;
+                return req.session.save((saveError) => {
+                    if (saveError) return next(saveError);
+                    return res.redirect(user.isAdmin ? "/benefits" : "/dashboard");
+                });
+            });
         });
     };
 
@@ -141,7 +147,7 @@ function SessionHandler(db) {
         const FNAME_RE = /^.{1,100}$/;
         const LNAME_RE = /^.{1,100}$/;
         const EMAIL_RE = /^[\S]+@[\S]+\.[\S]+$/;
-        const PASS_RE = /^.{1,20}$/;
+        const PASS_RE = /^.{12,128}$/;
         /*
         //Fix for A2-2 - Broken Authentication -  requires stronger password
         //(at least 8 characters with numbers and both lowercase and uppercase letters.)
