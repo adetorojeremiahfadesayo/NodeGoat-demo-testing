@@ -10,7 +10,10 @@ function MemosHandler(db) {
 
     this.addMemos = (req, res, next) => {
 
-        memosDAO.insert(req.body.memo, (err, docs) => {
+        const memo = req.body.memo;
+        if (typeof memo !== "string" || memo.length > 2000) return res.sendStatus(400);
+
+        memosDAO.insert(memo, (err, docs) => {
             if (err) return next(err);
             this.displayMemos(req, res, next);
         });
