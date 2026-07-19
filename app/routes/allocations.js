@@ -13,14 +13,17 @@ function AllocationsHandler(db) {
         // Fix for A4 Insecure DOR -  take user id from session instead of from URL param
         const { userId } = req.session;
         */
-        const {
-            userId
-        } = req.params;
+        const requesterId = req.session.userId;
+        const userId = req.params.userId;
         const {
             threshold
         } = req.query;
 
-        allocationsDAO.getByUserIdAndThreshold(userId, threshold, (err, allocations) => {
+        if (String(userId) !== String(requesterId)) {
+            return res.sendStatus(403);
+        }
+
+        allocationsDAO.getByUserIdAndThreshold(requesterId, threshold, (err, allocations) => {
             if (err) return next(err);
             return res.render("allocations", {
                 userId,
