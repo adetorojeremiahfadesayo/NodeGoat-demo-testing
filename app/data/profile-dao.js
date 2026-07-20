@@ -1,3 +1,49 @@
+const crypto = require('crypto');
+
+const ENCRYPTION_KEY_SECRET = process.env.PII_ENCRYPTION_SECRET || 'default-secret-change-me';
+const ALGORITHM = 'aes-256-cbc';
+const PBKDF2_ITERATIONS = 100000;
+const PBKDF2_KEYLEN = 64; // 512-bit output
+const PBKDF2_DIGEST = 'sha512';
+const SALT_LENGTH = 16;
+const IV_LENGTH = 16;
+
+function deriveKey(salt) {
+  return crypto.pbkdf2Sync(
+    ENCRYPTION_KEY_SECRET,
+    salt,
+    PBKDF2_ITERATIONS,
+    PBKDF2_KEYLEN,
+    PBKDF2_DIGEST
+  );
+}
+
+function encryptField(plaintext) {
+  if (!plaintext) return plaintext;
+  const salt = crypto.randomBytes(SALT_LENGTH);
+  const key = deriveKey(salt);
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const cipher = crypto.createCipheriv(ALGORITHM, key.slice(0, 32), iv);
+  let encrypted = cipher.update(plaintext, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  // Store as salt:iv:encrypted
+  return salt.toString('hex') + ':' + iv.toString('hex') + ':' + encrypted;
+}
+
+function decryptField(ciphertext) {
+  if (!ciphertext) return ciphertext;
+  const parts = ciphertext.split(':');
+  if (parts.length !== 3) return ciphertext; // not encrypted
+  const salt = Buffer.from(parts[0], 'hex');
+  const iv = Buffer.from(parts[1], 'hex');
+  const encrypted = parts[2];
+  const key = deriveKey(salt);
+  const decipher = crypto.createDecipheriv(ALGORITHM, key.slice(0, 32), iv);
+  let decrypted = decipher.update(encrypted, 'hex', 'utf8');
+  decrypted += decipher.final('utf8');
+  return decrypted;
+}
+
 /* The ProfileDAO must be constructed with a connected database object */
 function ProfileDAO(db) {
 
@@ -50,19 +96,19 @@ function ProfileDAO(db) {
             user.lastName = lastName;
         }
         if (address) {
-            user.address = address;
+            user.address = encryptField(address);
         }
         if (bankAcc) {
-            user.bankAcc = bankAcc;
+            user.bankAcc = encryptField(bankAcc);
         }
         if (bankRouting) {
-            user.bankRouting = bankRouting;
+            user.bankRouting = encryptField(bankRouting);
         }
         if (ssn) {
-            user.ssn = ssn;
+            user.ssn = encryptField(ssn);
         }
         if (dob) {
-            user.dob = dob;
+            user.dob = encryptField(dob);
         }
         /*
         // Fix for A7 - Sensitive Data Exposure
@@ -103,6 +149,15 @@ function ProfileDAO(db) {
                 user.ssn = user.ssn ? decrypt(user.ssn) : "";
                 user.dob = user.dob ? decrypt(user.dob) : "";
                 */
+
+                if (user) {
+                    const sensitiveFields = ['ssn', 'dob', 'address', 'bankAcc', 'bankRouting'];
+                    sensitiveFields.forEach(field => {
+                        if (user[field]) {
+                            user[field] = decryptField(user[field]);
+                        }
+                    });
+                }
 
                 callback(null, user);
             }
